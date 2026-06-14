@@ -1,0 +1,174 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id          String   @id @default(uuid())
+  name        String
+  phone       String   @unique
+  pin_hash    String
+  role        Role
+  zone        String?
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  reported_incidents  Incident[]   @relation("ReportedBy")
+  assigned_incidents  Incident[]   @relation("AssignedTo")
+  assignments         Assignment[]
+  sent_messages       Message[]    @relation("Sender")
+  received_messages   Message[]    @relation("Receiver")
+
+  @@index([phone])
+  @@index([zone])
+}
+
+enum Role {
+  ADMIN
+  TEHSIL_OFFICER
+  NGO_COORDINATOR
+  VOLUNTEER
+  CITIZEN
+}
+
+model Incident {
+  id            String         @id @default(uuid())
+  type          IncidentType
+  location_lat  Float
+  location_lng  Float
+  location_name String?
+  description   String?
+  severity      Severity       @default(MEDIUM)
+  status        IncidentStatus @default(REPORTED)
+  photo_url     String?
+  source        String         @default("APP")
+  sms_phone     String?
+  zone          String?
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+
+  reported_by   String?
+  reporter      User?          @relation("ReportedBy", fields: [reported_by], references: [id], onDelete: SetNull)
+  assigned_to   String?
+  assignee      User?          @relation("AssignedTo", fields: [assigned_to], references: [id], onDelete: SetNull)
+  assignments   Assignment[]
+  resources     Resource[]
+
+  @@index([zone])
+  @@index([status])
+  @@index([type])
+}
+
+enum IncidentType {
+  FLOOD
+  FIRE
+  MEDICAL
+  FOOD
+  RESCUE
+  SHELTER
+  ROAD
+  OTHER
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  REPORTED
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model Resource {
+  id          String         @id @default(uuid())
+  type        String
+  name        String
+  quantity    Int
+  location    String
+  zone        String?
+  status      ResourceStatus @default(AVAILABLE)
+  incident_id String?
+  incident    Incident?      @relation(fields: [incident_id], references: [id], onDelete: SetNull)
+  created_at  DateTime       @default(now())
+  updated_at  DateTime       @updatedAt
+
+  @@index([zone])
+  @@index([status])
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  DEPLOYED
+  DEPLETED
+  DAMAGED
+}
+
+model Assignment {
+  id           String           @id @default(uuid())
+  incident_id  String
+  volunteer_id String
+  status       AssignmentStatus @default(PENDING)
+  notes        String?
+  accepted_at  DateTime?
+  resolved_at  DateTime?
+  created_at   DateTime         @default(now())
+  updated_at   DateTime         @updatedAt
+
+  incident     Incident         @relation(fields: [incident_id], references: [id], onDelete: Cascade)
+  volunteer    User             @relation(fields: [volunteer_id], references: [id], onDelete: Cascade)
+
+  @@index([incident_id])
+  @@index([volunteer_id])
+  @@index([status])
+}
+
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  EN_ROUTE
+  ON_SITE
+  RESOLVED
+  DECLINED
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  content     String
+  sender_id   String
+  receiver_id String?
+  is_broadcast Boolean @default(false)
+  zone        String?
+  created_at  DateTime @default(now())
+
+  sender      User     @relation("Sender", fields: [sender_id], references: [id], onDelete: Cascade)
+  receiver    User?    @relation("Receiver", fields: [receiver_id], references: [id], onDelete: SetNull)
+
+  @@index([sender_id])
+  @@index([zone])
+}
+
+model SyncLog {
+  id          String   @id @default(uuid())
+  table_name  String
+  record_id   String
+  action      String
+  payload     Json
+  device_id   String
+  synced_at   DateTime @default(now())
+
+  @@index([device_id])
+  @@index([synced_at])
+}
